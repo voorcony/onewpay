@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     SHOPIFY_STORE: str = "your-store.myshopify.com"
     SHOPIFY_STOREFRONT_TOKEN: str = ""
     SHOPIFY_ADMIN_TOKEN: str = ""
+    SITE_API_KEY: str = ""
+    PUBLIC_SHOPIFY_CONFIG_ID: str = ""
 
 
 @lru_cache

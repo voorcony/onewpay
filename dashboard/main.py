@@ -81,6 +81,13 @@ class OrderGenerateBody(BaseModel):
     shopify_config_id: str | None = None
 
 
+class PublicCheckoutBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    api_key: str
+    product_name: str
+    amount: float
+
+
 def _role_value(role: UserRole | str) -> str:
     return role.value if isinstance(role, UserRole) else str(role)
 
@@ -230,6 +237,20 @@ async def lifespan(app: FastAPI):
                     created_by=None,
                 )
             )
+            await session.commit()
+
+        # Create public API system user if not exists
+        res_pub = await session.execute(
+            select(User).where(User.username == "__public_api__")
+        )
+        if res_pub.scalar_one_or_none() is None:
+            session.add(User(
+                username="__public_api__",
+                password_hash=hash_password(secrets.token_hex(16)),
+                role=UserRole.STAFF,
+                shopify_config_id=settings.PUBLIC_SHOPIFY_CONFIG_ID or None,
+                created_by=None,
+            ))
             await session.commit()
 
     await engine.dispose()
@@ -634,6 +655,46 @@ async def orders_cancel(
     )
     updated = res2.scalar_one()
     return _order_public(updated)
+
+
+@app.post("/api/public/checkout")
+async def public_checkout(
+    body: PublicCheckoutBody,
+    session: AsyncSession = Depends(get_async_session),
+) -> dict[str, Any]:
+    """Public endpoint for third-party sites to generate checkout links via API key."""
+    if not settings.SITE_API_KEY:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Public API not configured")
+    if body.api_key != settings.SITE_API_KEY:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid API key")
+
+    res = await session.execute(select(User).where(User.username == "__public_api__"))
+    public_user = res.scalar_one_or_none()
+    if public_user is None:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Public API user not found")
+
+    cfg_id = settings.PUBLIC_SHOPIFY_CONFIG_ID or public_user.shopify_config_id
+    if cfg_id is None:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Shopify config not configured for public API")
+
+    cfg = await _get_shopify_config_or_404(session, cfg_id)
+    order_id = await _generate_unique_order_id(session)
+
+    try:
+        checkout_url = await create_checkout(cfg.variant_gid, body.amount, note=body.product_name)
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=f"Shopify checkout error: {e!s}") from e
+
+    order = Order(
+        order_id=order_id, product_name=body.product_name, amount=body.amount,
+        status=OrderStatus.PENDING, checkout_url=checkout_url,
+        shopify_config_id=cfg.id, created_by=public_user.id,
+    )
+    session.add(order)
+    await session.commit()
+    await session.refresh(order)
+
+    return {"checkout_url": checkout_url, "order_id": order_id}
 
 
 @app.get("/")
