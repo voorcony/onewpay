@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0a0a0f">
+  <link rel="canonical" href="{{ checkout_url }}">
+  <title>Checkout · {{ product_name }}</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      min-height: 100dvh;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      font-size: 16px;
+      line-height: 1.5;
+      color: #f5f5f7;
+      background: linear-gradient(165deg, #0a0a0f 0%, #12121c 45%, #1a1a2e 100%);
+      background-attachment: fixed;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: max(1.25rem, env(safe-area-inset-top)) 1.25rem max(1.5rem, env(safe-area-inset-bottom));
+    }
+    .wrap {
+      width: 100%;
+      max-width: 420px;
+    }
+    .card {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(212, 168, 83, 0.18);
+      border-radius: 1rem;
+      padding: clamp(1.5rem, 5vw, 2rem);
+      box-shadow: 0 24px 48px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+    .icon-wrap {
+      display: flex;
+      justify-content: center;
+      margin-bottom: 1rem;
+    }
+    .product-icon {
+      width: 4rem;
+      height: 4rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(145deg, rgba(212, 168, 83, 0.2), rgba(212, 168, 83, 0.06));
+      border-radius: 1rem;
+      border: 1px solid rgba(212, 168, 83, 0.35);
+    }
+    .product-icon svg { width: 2rem; height: 2rem; color: #d4a853; }
+    h1 {
+      margin: 0 0 0.5rem;
+      font-size: clamp(1.25rem, 4.5vw, 1.5rem);
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      text-align: center;
+      color: #fff;
+      line-height: 1.25;
+    }
+    .price {
+      text-align: center;
+      font-size: clamp(1.75rem, 6vw, 2.125rem);
+      font-weight: 700;
+      color: #d4a853;
+      letter-spacing: -0.03em;
+      margin-bottom: 1rem;
+    }
+    .meta {
+      text-align: center;
+      font-size: 0.8125rem;
+      color: rgba(245, 245, 247, 0.55);
+      margin-bottom: 1.5rem;
+      word-break: break-all;
+    }
+    .meta strong { color: rgba(245, 245, 247, 0.85); font-weight: 500; }
+    form { margin: 0; }
+    .btn-pay {
+      display: block;
+      width: 100%;
+      margin: 0;
+      padding: 1rem 1.25rem;
+      font-size: 1.0625rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      color: #0a0a0f;
+      background: linear-gradient(180deg, #e4bc6a 0%, #d4a853 50%, #c49a47 100%);
+      border: none;
+      border-radius: 0.75rem;
+      cursor: pointer;
+      box-shadow: 0 4px 16px rgba(212, 168, 83, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .btn-pay:hover {
+      box-shadow: 0 6px 24px rgba(212, 168, 83, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+    }
+    .btn-pay:active { transform: scale(0.98); }
+    .trust {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      margin-top: 1.25rem;
+      font-size: 0.75rem;
+      color: rgba(245, 245, 247, 0.5);
+      text-align: center;
+    }
+    .trust svg { flex-shrink: 0; width: 0.875rem; height: 0.875rem; color: #d4a853; opacity: 0.9; }
+    .footer {
+      margin-top: 2rem;
+      text-align: center;
+      font-size: 0.8125rem;
+      color: rgba(245, 245, 247, 0.35);
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <div class="icon-wrap" aria-hidden="true">
+        <div class="product-icon">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/>
+            <line x1="3" y1="6" x2="21" y2="6"/>
+            <path d="M16 10a4 4 0 0 1-8 0"/>
+          </svg>
+        </div>
+      </div>
+      <h1>{{ product_name }}</h1>
+      <p class="price">${{ "%.2f"|format(amount|float) }}</p>
+      <p class="meta">Order <strong>{{ order_id }}</strong></p>
+      <form method="post" action="/{{ order_id }}/pay">
+        <button type="submit" class="btn-pay">Pay Now →</button>
+      </form>
+      <div class="trust">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+          <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+        </svg>
+        <span>Secured checkout powered by Shopify</span>
+      </div>
+    </div>
+    <p class="footer">onewpay.com</p>
+  </div>
+</body>
+</html>

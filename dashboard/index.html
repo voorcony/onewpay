@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>onewpay 管理后台</title>
+<script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif}
+body{background:#0a0a0f;color:#fff;min-height:100vh}
+.sidebar{background:#111120;width:240px;min-height:100vh;position:fixed;left:0;top:0;z-index:50;transition:transform .3s}
+.sidebar.closed{transform:translateX(-240px)}
+.sidebar .logo{padding:20px;border-bottom:1px solid #1e1e3a;font-size:20px;font-weight:700;color:#d4a853}
+.sidebar nav a{display:flex;align-items:center;gap:12px;padding:12px 20px;color:#888;text-decoration:none;transition:.2s;border-left:3px solid transparent}
+.sidebar nav a:hover,.sidebar nav a.active{color:#fff;background:#1a1a35;border-left-color:#d4a853}
+.main{margin-left:240px;padding:24px;min-height:100vh}
+.topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid #1e1e3a}
+.card{background:#111120;border-radius:12px;padding:20px;margin-bottom:16px;border:1px solid #1e1e3a}
+.card h3{color:#d4a853;margin-bottom:12px;font-size:14px;letter-spacing:1px}
+.stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px;margin-bottom:24px}
+.stat-card{background:linear-gradient(135deg,#111120,#1a1a35);border-radius:12px;padding:20px;border:1px solid #1e1e3a}
+.stat-card .num{font-size:28px;font-weight:700;margin-top:8px}
+.stat-card .label{color:#888;font-size:13px}
+.form-group{margin-bottom:16px}
+.form-group label{display:block;margin-bottom:6px;color:#888;font-size:13px}
+.form-group input,.form-group select{width:100%;padding:10px 14px;background:#1a1a35;border:1px solid #2a2a4a;border-radius:8px;color:#fff;font-size:14px;transition:.2s}
+.form-group input:focus,.form-group select:focus{outline:none;border-color:#d4a853;box-shadow:0 0 0 2px rgba(212,168,83,.15)}
+.btn{padding:10px 24px;border-radius:8px;border:none;font-size:14px;font-weight:600;cursor:pointer;transition:.2s}
+.btn-gold{background:#d4a853;color:#0a0a0f}.btn-gold:hover{background:#c49a3f}
+.btn-outline{background:transparent;border:1px solid #2a2a4a;color:#fff}.btn-outline:hover{background:#1a1a35}
+.btn-red{background:#dc2626;color:#fff}.btn-red:hover{background:#b91c1c}
+.btn-sm{padding:6px 14px;font-size:12px}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;padding:12px;color:#888;font-size:12px;letter-spacing:1px;border-bottom:1px solid #1e1e3a}
+td{padding:12px;border-bottom:1px solid #14142a;font-size:14px}
+tr:hover{background:#14142a}
+.badge{display:inline-block;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:600}
+.badge-pending{background:#f59e0b20;color:#f59e0b;border:1px solid #f59e0b40}
+.badge-paid{background:#22c55e20;color:#22c55e;border:1px solid #22c55e40}
+.badge-cancelled{background:#ef444420;color:#ef4444;border:1px solid #ef444440}
+.badge-admin{background:#3b82f620;color:#3b82f6;border:1px solid #3b82f640}
+.badge-super_admin{background:#d4a85320;color:#d4a853;border:1px solid #d4a85340}
+.badge-staff{background:#8888;color:#aaa;border:1px solid #8884}
+.toast-container{position:fixed;top:20px;right:20px;z-index:999}
+.toast{padding:14px 20px;border-radius:10px;margin-bottom:8px;font-size:14px;animation:slideIn .3s;min-width:280px}
+.toast-success{background:#16a34a;color:#fff}
+.toast-error{background:#dc2626;color:#fff}
+@keyframes slideIn{from{transform:translateX(100%);opacity:0}to{transform:translateX(0);opacity:1}}
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:100;display:flex;align-items:center;justify-content:center}
+.modal{background:#111120;border-radius:16px;padding:24px;width:90%;max-width:500px;max-height:80vh;overflow-y:auto;border:1px solid #1e1e3a}
+.modal h2{color:#d4a853;margin-bottom:16px}
+.copy-btn{cursor:pointer;color:#d4a853;font-size:13px;margin-left:8px;transition:.2s}
+.copy-btn:hover{color:#c49a3f}
+.result-card{background:linear-gradient(135deg,#1a1a35,#111120);border:1px solid #d4a85340;border-radius:12px;padding:20px;margin-top:16px}
+.hamburger{display:none;background:none;border:none;color:#fff;font-size:24px;cursor:pointer;padding:8px}
+@media(max-width:768px){
+.sidebar{transform:translateX(-240px)}
+.sidebar.open{transform:translateX(0)}
+.main{margin-left:0}
+.hamburger{display:block}
+}
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:640px){.grid-2{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<div x-data="app()">
+  <div class="toast-container">
+    <template x-for="t in toasts" :key="t.id">
+      <div class="toast" :class="'toast-' + t.type" x-text="t.msg"></div>
+    </template>
+  </div>
+
+  <!-- 登录页 -->
+  <div x-show="!token" class="flex items-center justify-center min-h-screen">
+    <div class="card" style="width:100%;max-width:400px">
+      <h2 class="text-2xl font-bold text-center mb-6" style="color:#d4a853">onewpay</h2>
+      <div class="form-group">
+        <label>用户名</label>
+        <input type="text" x-model="loginForm.username" @keyup.enter="doLogin()" placeholder="请输入用户名">
+      </div>
+      <div class="form-group">
+        <label>密码</label>
+        <input type="password" x-model="loginForm.password" @keyup.enter="doLogin()" placeholder="请输入密码">
+      </div>
+      <div x-show="loginError" class="mb-4" style="color:#ef4444;font-size:13px" x-text="loginError"></div>
+      <button class="btn btn-gold" style="width:100%" @click="doLogin()">登 录</button>
+    </div>
+  </div>
+
+  <!-- 后台 -->
+  <div x-show="token">
+    <!-- 侧边栏 -->
+    <div class="sidebar" :class="{'open': sidebarOpen}">
+      <div class="logo">onewpay</div>
+      <nav>
+        <a href="#" :class="{active:page==='dashboard'}" @click.prevent="page='dashboard'">📊 控制台</a>
+        <a href="#" :class="{active:page==='generate'}" @click.prevent="page='generate'">🔗 生成结账</a>
+        <a href="#" :class="{active:page==='orders'}" @click.prevent="page='orders'">📋 订单</a>
+        <template x-if="user.role !== 'staff'">
+          <a href="#" :class="{active:page==='shopify'}" @click.prevent="page='shopify'">⚙️ 店铺配置</a>
+        </template>
+        <template x-if="user.role === 'super_admin' || user.role === 'admin'">
+          <a href="#" :class="{active:page==='users'}" @click.prevent="page='users'">👥 用户管理</a>
+        </template>
+        <a href="#" @click.prevent="logout()" style="margin-top:20px;color:#ef4444">🚪 退出登录</a>
+      </nav>
+    </div>
+
+    <!-- 主内容 -->
+    <div class="main">
+      <div class="topbar">
+        <button class="hamburger" @click="sidebarOpen=!sidebarOpen">☰</button>
+        <div>
+          <span style="color:#888;font-size:13px" x-text="user.username"></span>
+          <span class="badge" :class="'badge-' + user.role" style="margin-left:8px" x-text="user.role === 'super_admin' ? '超级管理员' : user.role === 'admin' ? '管理员' : '员工'"></span>
+        </div>
+      </div>
+
+      <!-- 控制台首页 -->
+      <div x-show="page==='dashboard'">
+        <h1 style="font-size:24px;font-weight:700;margin-bottom:24px">控制台</h1>
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="label">总订单</div>
+            <div class="num" x-text="stats.total">0</div>
+          </div>
+          <div class="stat-card">
+            <div class="label" style="color:#f59e0b">待付款</div>
+            <div class="num" style="color:#f59e0b" x-text="stats.pending">0</div>
+          </div>
+          <div class="stat-card">
+            <div class="label" style="color:#22c55e">已付款</div>
+            <div class="num" style="color:#22c55e" x-text="stats.paid">0</div>
+          </div>
+          <div class="stat-card">
+            <div class="label" style="color:#ef4444">已取消</div>
+            <div class="num" style="color:#ef4444" x-text="stats.cancelled">0</div>
+          </div>
+        </div>
+        <div class="card">
+          <h3>快速生成结账</h3>
+          <div class="grid-2">
+            <div class="form-group">
+              <label>产品名称</label>
+              <input type="text" x-model="quickForm.product_name" placeholder="例如 Hermès Birkin 30">
+            </div>
+            <div class="form-group">
+              <label>金额 ($)</label>
+              <input type="number" x-model="quickForm.amount" placeholder="例如 2850">
+            </div>
+          </div>
+          <button class="btn btn-gold" @click="quickGenerate()">生成链接</button>
+          <template x-if="quickResult">
+          <div class="result-card">
+            <div style="margin-bottom:8px"><strong>订单号：</strong><span x-text="quickResult.order_id"></span></div>
+            <div style="margin-bottom:8px"><strong>产品：</strong><span x-text="quickResult.product_name"></span></div>
+            <div style="margin-bottom:8px"><strong>金额：</strong>$<span x-text="quickResult.amount"></span></div>
+            <div style="margin-bottom:8px">
+              <strong>结账页面：</strong>
+              <span style="color:#d4a853;word-break:break-all" x-text="'https://checkout.onewpay.com/' + quickResult.order_id"></span>
+              <span class="copy-btn" @click="copyText('https://checkout.onewpay.com/' + quickResult.order_id)">📋</span>
+            </div>
+          </div>
+          </template>
+        </div>
+      </div>
+
+      <!-- 生成结账 -->
+      <div x-show="page==='generate'">
+        <h1 style="font-size:24px;font-weight:700;margin-bottom:24px">生成结账页</h1>
+        <div class="card">
+          <div class="form-group">
+            <label>产品名称</label>
+            <input type="text" x-model="genForm.product_name" placeholder="例如 Hermès Birkin 30">
+          </div>
+          <div class="form-group">
+            <label>金额 ($)</label>
+            <input type="number" x-model="genForm.amount" placeholder="例如 2850">
+          </div>
+          <div class="form-group" x-show="!user.shopify_config_id">
+            <label>店铺配置</label>
+            <select x-model="genForm.shopify_config_id">
+              <option value="">-- 请选择 --</option>
+              <template x-for="c in shopifyConfigs" :key="c.id">
+                <option :value="c.id" x-text="c.name + ' ($' + c.unit_price + ')'"></option>
+              </template>
+            </select>
+          </div>
+          <button class="btn btn-gold" @click="generateCheckout()" x-text="generating ? '生成中...' : '生成结账链接'"></button>
+          <div x-show="genError" style="color:#ef4444;margin-top:12px;font-size:13px" x-text="genError"></div>
+        </div>
+        <template x-if="genResult">
+        <div class="result-card">
+          <div style="margin-bottom:12px;font-size:18px;color:#d4a853">✅ 结账链接已生成</div>
+          <div style="margin-bottom:8px"><strong>订单号：</strong><span x-text="genResult.order_id"></span></div>
+          <div style="margin-bottom:8px"><strong>产品：</strong><span x-text="genResult.product_name"></span></div>
+          <div style="margin-bottom:8px"><strong>金额：</strong>$<span x-text="genResult.amount"></span></div>
+          <div style="margin-bottom:8px"><strong>状态：</strong><span class="badge badge-pending">待付款</span></div>
+          <div style="margin-bottom:8px">
+            <strong>结账页面：</strong><br>
+            <span style="color:#d4a853;word-break:break-all" x-text="'https://checkout.onewpay.com/' + genResult.order_id"></span>
+            <span class="copy-btn" @click="copyText('https://checkout.onewpay.com/' + genResult.order_id)">📋 复制链接</span>
+          </div>
+          <div>
+            <strong>Shopify 结账：</strong><br>
+            <span style="color:#888;font-size:13px;word-break:break-all" x-text="genResult.checkout_url"></span>
+            <span class="copy-btn" @click="copyText(genResult.checkout_url)">📋</span>
+          </div>
+        </div>
+        </template>
+      </div>
+
+      <!-- 订单列表 -->
+      <div x-show="page==='orders'">
+        <h1 style="font-size:24px;font-weight:700;margin-bottom:24px">订单</h1>
+        <div class="card">
+          <table>
+            <thead>
+              <tr><th>订单号</th><th>产品</th><th>金额</th><th>状态</th><th>创建时间</th><th>操作</th></tr>
+            </thead>
+            <tbody>
+              <template x-for="o in orders" :key="o.id">
+                <tr>
+                  <td style="color:#d4a853" x-text="o.order_id"></td>
+                  <td x-text="o.product_name"></td>
+                  <td>$<span x-text="o.amount"></span></td>
+                  <td><span class="badge" :class="'badge-' + o.status" x-text="o.status==='pending'?'待付款':o.status==='paid'?'已付款':'已取消'"></span></td>
+                  <td x-text="formatDate(o.created_at)"></td>
+                  <td>
+                    <button class="btn btn-sm btn-outline" @click="copyText('https://checkout.onewpay.com/' + o.order_id)" title="复制结账链接">📋</button>
+                    <button class="btn btn-sm btn-red" x-show="o.status==='pending'" @click="cancelOrder(o.order_id)" style="margin-left:4px">取消</button>
+                  </td>
+                </tr>
+              </template>
+              <tr x-show="orders.length===0"><td colspan="6" style="text-align:center;color:#666;padding:40px">暂无订单</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 店铺配置 -->
+      <div x-show="page==='shopify'">
+        <h1 style="font-size:24px;font-weight:700;margin-bottom:24px">店铺配置</h1>
+        <button class="btn btn-gold" style="margin-bottom:16px" @click="showShopifyForm = !showShopifyForm" x-text="showShopifyForm ? '取消' : '+ 添加配置'"></button>
+        <div x-show="showShopifyForm" class="card">
+          <h3>添加 Shopify 配置</h3>
+          <div class="grid-2">
+            <div class="form-group"><label>名称</label><input type="text" x-model="shopifyForm.name" placeholder="例如 COS 店铺"></div>
+            <div class="form-group"><label>店铺域名</label><input type="text" x-model="shopifyForm.store_url" placeholder="example.myshopify.com"></div>
+            <div class="form-group"><label>Storefront Token</label><input type="text" x-model="shopifyForm.storefront_token"></div>
+            <div class="form-group"><label>Admin Token</label><input type="text" x-model="shopifyForm.admin_token"></div>
+            <div class="form-group"><label>商品变体 ID</label><input type="text" x-model="shopifyForm.variant_gid" placeholder="gid://shopify/ProductVariant/xxx"></div>
+            <div class="form-group"><label>单价 ($)</label><input type="number" x-model="shopifyForm.unit_price" placeholder="例如 99"></div>
+          </div>
+          <button class="btn btn-gold" @click="createShopifyConfig()">保存配置</button>
+        </div>
+        <div class="card">
+          <table>
+            <thead><tr><th>名称</th><th>店铺</th><th>变体</th><th>单价</th><th>创建时间</th><th>操作</th></tr></thead>
+            <tbody>
+              <template x-for="c in shopifyConfigs" :key="c.id">
+                <tr>
+                  <td x-text="c.name"></td>
+                  <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis" x-text="c.store_url"></td>
+                  <td style="font-size:11px;max-width:150px;overflow:hidden;text-overflow:ellipsis" x-text="c.variant_gid"></td>
+                  <td>$<span x-text="c.unit_price"></span></td>
+                  <td x-text="formatDate(c.created_at)"></td>
+                  <td>
+                    <button class="btn btn-sm btn-red" @click="deleteShopifyConfig(c.id)">删除</button>
+                  </td>
+                </tr>
+              </template>
+              <tr x-show="shopifyConfigs.length===0"><td colspan="6" style="text-align:center;color:#666;padding:40px">暂无配置</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 用户管理 -->
+      <div x-show="page==='users'">
+        <h1 style="font-size:24px;font-weight:700;margin-bottom:24px">用户管理</h1>
+        <button class="btn btn-gold" style="margin-bottom:16px" @click="showUserForm = !showUserForm" x-text="showUserForm ? '取消' : '+ 添加用户'"></button>
+        <div x-show="showUserForm" class="card">
+          <h3>添加用户</h3>
+          <div class="grid-2">
+            <div class="form-group"><label>用户名</label><input type="text" x-model="userForm.username"></div>
+            <div class="form-group"><label>密码</label><input type="text" x-model="userForm.password"></div>
+            <div class="form-group">
+              <label>角色</label>
+              <select x-model="userForm.role">
+                <template x-if="user.role==='super_admin'"><option value="admin">管理员</option></template>
+                <option value="staff">员工</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>店铺配置</label>
+              <select x-model="userForm.shopify_config_id">
+                <option value="">-- 无 --</option>
+                <template x-for="c in shopifyConfigs" :key="c.id">
+                  <option :value="c.id" x-text="c.name"></option>
+                </template>
+              </select>
+            </div>
+          </div>
+          <button class="btn btn-gold" @click="createUser()">创建用户</button>
+          <div x-show="userCreated" style="color:#22c55e;margin-top:8px;font-size:13px">✅ 用户创建成功</div>
+        </div>
+        <div class="card">
+          <table>
+            <thead><tr><th>用户名</th><th>角色</th><th>店铺配置</th><th>创建时间</th><th>操作</th></tr></thead>
+            <tbody>
+              <template x-for="u in users" :key="u.id">
+                <tr>
+                  <td x-text="u.username"></td>
+                  <td><span class="badge" :class="'badge-' + u.role" x-text="u.role==='super_admin'?'超级管理员':u.role==='admin'?'管理员':'员工'"></span></td>
+                  <td x-text="u.shopify_config ? u.shopify_config.name : '-'"></td>
+                  <td x-text="formatDate(u.created_at)"></td>
+                  <td>
+                    <select x-model="u.editingRole" @change="changeUserRole(u.id, u.editingRole)" style="background:#1a1a35;border:1px solid #2a2a4a;border-radius:6px;color:#fff;padding:4px 8px;font-size:12px">
+                      <option value="staff">员工</option>
+                      <option value="admin">管理员</option>
+                      <template x-if="user.role==='super_admin'"><option value="super_admin">超级管理员</option></template>
+                    </select>
+                    <button class="btn btn-sm btn-red" @click="deleteUser(u.id)" style="margin-left:4px">删除</button>
+                  </td>
+                </tr>
+              </template>
+              <tr x-show="users.length===0"><td colspan="5" style="text-align:center;color:#666;padding:40px">暂无用户</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+function app() {
+  return {
+    token: localStorage.getItem('onewpay_token') || '',
+    user: JSON.parse(localStorage.getItem('onewpay_user') || '{}'),
+    loginForm: {username:'', password:''},
+    loginError: '',
+    sidebarOpen: false,
+    page: 'dashboard',
+    toasts: [],
+    toastId: 0,
+    stats: {total:0, pending:0, paid:0, cancelled:0},
+    quickForm: {product_name:'', amount:''},
+    quickResult: null,
+    genForm: {product_name:'', amount:'', shopify_config_id:''},
+    genResult: null,
+    genError: '',
+    generating: false,
+    orders: [],
+    shopifyConfigs: [],
+    showShopifyForm: false,
+    shopifyForm: {name:'', store_url:'', storefront_token:'', admin_token:'', variant_gid:'', unit_price:''},
+    users: [],
+    showUserForm: false,
+    userForm: {username:'', password:'', role:'staff', shopify_config_id:''},
+    userCreated: false,
+
+    init() {
+      if (this.token) this.loadDashboard();
+    },
+
+    async api(path, options={}) {
+      const headers = {'Content-Type': 'application/json'};
+      if (this.token) headers['Authorization'] = `Bearer ${this.token}`;
+      try {
+        const r = await fetch(path, {...options, headers});
+        if (r.status === 401) { this.logout(); return null; }
+        if (!r.ok) {
+          const err = await r.json().catch(()=>({}));
+          throw new Error(err.detail || `HTTP ${r.status}`);
+        }
+        return await r.json();
+      } catch(e) {
+        if (!options.suppressError) this.toast(e.message, 'error');
+        throw e;
+      }
+    },
+
+    toast(msg, type='success') {
+      const id = ++this.toastId;
+      this.toasts.push({id, msg, type});
+      setTimeout(() => { this.toasts = this.toasts.filter(t => t.id !== id); }, 3000);
+    },
+
+    copyText(text) {
+      navigator.clipboard.writeText(text).then(() => this.toast('已复制'));
+    },
+
+    formatDate(iso) {
+      if (!iso) return '-';
+      return new Date(iso).toLocaleDateString('zh-CN');
+    },
+
+    async doLogin() {
+      this.loginError = '';
+      try {
+        const data = await this.api('/api/auth/login', {
+          method: 'POST',
+          body: JSON.stringify(this.loginForm)
+        });
+        this.token = data.access_token;
+        this.user = data.user;
+        localStorage.setItem('onewpay_token', this.token);
+        localStorage.setItem('onewpay_user', JSON.stringify(this.user));
+        this.loadDashboard();
+      } catch(e) {
+        this.loginError = e.message;
+      }
+    },
+
+    logout() {
+      this.token = '';
+      this.user = {};
+      localStorage.removeItem('onewpay_token');
+      localStorage.removeItem('onewpay_user');
+    },
+
+    async loadDashboard() {
+      this.loadOrders();
+      this.loadShopifyConfigs(false);
+      if (this.user.role !== 'staff') this.loadUsers(false);
+    },
+
+    computeStats() {
+      this.stats.total = this.orders.length;
+      this.stats.pending = this.orders.filter(o => o.status === 'pending').length;
+      this.stats.paid = this.orders.filter(o => o.status === 'paid').length;
+      this.stats.cancelled = this.orders.filter(o => o.status === 'cancelled').length;
+    },
+
+    async quickGenerate() {
+      if (!this.quickForm.product_name || !this.quickForm.amount) { this.toast('请填写产品名称和金额', 'error'); return; }
+      try {
+        const data = await this.api('/api/orders/generate', {
+          method: 'POST',
+          body: JSON.stringify({
+            product_name: this.quickForm.product_name,
+            amount: parseFloat(this.quickForm.amount)
+          })
+        });
+        this.quickResult = data;
+        this.toast('结账链接已生成');
+        this.loadOrders();
+      } catch(e) {}
+    },
+
+    async generateCheckout() {
+      if (!this.genForm.product_name || !this.genForm.amount) { this.toast('请填写所有字段', 'error'); return; }
+      this.generating = true; this.genError = '';
+      try {
+        const body = {
+          product_name: this.genForm.product_name,
+          amount: parseFloat(this.genForm.amount)
+        };
+        if (this.genForm.shopify_config_id) body.shopify_config_id = this.genForm.shopify_config_id;
+        const data = await this.api('/api/orders/generate', {method:'POST', body:JSON.stringify(body)});
+        this.genResult = data;
+        this.toast('✅ 结账链接已生成');
+        this.loadOrders();
+      } catch(e) { this.genError = e.message; }
+      finally { this.generating = false; }
+    },
+
+    async loadOrders() {
+      try {
+        this.orders = await this.api('/api/orders') || [];
+        this.computeStats();
+      } catch(e) {}
+    },
+
+    async cancelOrder(orderId) {
+      if (!confirm('确定取消此订单？')) return;
+      try {
+        await this.api(`/api/orders/${orderId}/cancel`, {method:'PUT'});
+        this.toast('订单已取消');
+        this.loadOrders();
+      } catch(e) {}
+    },
+
+    async loadShopifyConfigs(showError=true) {
+      try {
+        this.shopifyConfigs = await this.api('/api/shopify/configs', {suppressError:!showError}) || [];
+      } catch(e) {}
+    },
+
+    async createShopifyConfig() {
+      if (!this.shopifyForm.name || !this.shopifyForm.store_url) { this.toast('请填写必填字段', 'error'); return; }
+      try {
+        await this.api('/api/shopify/configs', {
+          method: 'POST',
+          body: JSON.stringify({...this.shopifyForm, unit_price: parseFloat(this.shopifyForm.unit_price) || 99})
+        });
+        this.toast('配置已创建');
+        this.showShopifyForm = false;
+        this.shopifyForm = {name:'', store_url:'', storefront_token:'', admin_token:'', variant_gid:'', unit_price:''};
+        this.loadShopifyConfigs();
+      } catch(e) {}
+    },
+
+    async deleteShopifyConfig(id) {
+      if (!confirm('确定删除此配置？')) return;
+      try {
+        await this.api(`/api/shopify/configs/${id}`, {method:'DELETE'});
+        this.toast('配置已删除');
+        this.loadShopifyConfigs();
+      } catch(e) {}
+    },
+
+    async loadUsers(showError=true) {
+      try {
+        this.users = await this.api('/api/users', {suppressError:!showError}) || [];
+      } catch(e) {}
+    },
+
+    async createUser() {
+      if (!this.userForm.username || !this.userForm.password) { this.toast('请填写必填字段', 'error'); return; }
+      try {
+        const body = {username:this.userForm.username, password:this.userForm.password, role:this.userForm.role};
+        if (this.userForm.shopify_config_id) body.shopify_config_id = this.userForm.shopify_config_id;
+        await this.api('/api/auth/register', {method:'POST', body:JSON.stringify(body)});
+        this.toast('用户已创建');
+        this.userCreated = true;
+        setTimeout(()=>this.userCreated=false, 3000);
+        this.loadUsers();
+      } catch(e) {}
+    },
+
+    async changeUserRole(userId, role) {
+      try {
+        await this.api(`/api/users/${userId}/role`, {method:'PUT', body:JSON.stringify({role})});
+        this.toast('角色已更新');
+      } catch(e) {}
+    },
+
+    async deleteUser(userId) {
+      if (!confirm('确定删除此用户？')) return;
+      try {
+        await this.api(`/api/users/${userId}`, {method:'DELETE'});
+        this.toast('用户已删除');
+        this.loadUsers();
+      } catch(e) {}
+    }
+  };
+}
+</script>
+</body>
+</html>
