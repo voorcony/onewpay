@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import selectinload
 from starlette.responses import FileResponse
@@ -239,19 +240,22 @@ async def lifespan(app: FastAPI):
             )
             await session.commit()
 
-        # Create public API system user if not exists
+        # Create public API system user if not exists (safe for multi-worker)
         res_pub = await session.execute(
             select(User).where(User.username == "__public_api__")
         )
         if res_pub.scalar_one_or_none() is None:
-            session.add(User(
-                username="__public_api__",
-                password_hash=hash_password(secrets.token_hex(16)),
-                role=UserRole.STAFF,
-                shopify_config_id=settings.PUBLIC_SHOPIFY_CONFIG_ID or None,
-                created_by=None,
-            ))
-            await session.commit()
+            try:
+                session.add(User(
+                    username="__public_api__",
+                    password_hash=hash_password(secrets.token_hex(16)),
+                    role=UserRole.STAFF,
+                    shopify_config_id=settings.PUBLIC_SHOPIFY_CONFIG_ID or None,
+                    created_by=None,
+                ))
+                await session.commit()
+            except IntegrityError:
+                await session.rollback()
 
     await engine.dispose()
     yield
